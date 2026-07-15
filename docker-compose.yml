@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: guac-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: guacamole_db
+      POSTGRES_USER: guacamole_user
+      POSTGRES_PASSWORD: CHANGE_ME_db_password
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d
+    networks:
+      - guacnet
+
+  guacd:
+    image: guacamole/guacd:1.5.5
+    container_name: guacd
+    restart: unless-stopped
+    networks:
+      - guacnet
+
+  guacamole:
+    image: guacamole/guacamole:1.5.5
+    container_name: guacamole
+    restart: unless-stopped
+    depends_on:
+      - postgres
+      - guacd
+    environment:
+      GUACD_HOSTNAME: guacd
+      POSTGRESQL_HOSTNAME: postgres
+      POSTGRESQL_DATABASE: guacamole_db
+      POSTGRESQL_USER: guacamole_user
+      POSTGRESQL_PASSWORD: CHANGE_ME_db_password
+      # Enables the built-in TOTP 2FA extension (Google Authenticator / Authy)
+      TOTP_ENABLED: "true"
+    ports:
+      # Guacamole web UI on http://localhost:8080/guacamole
+      - "8080:8080"
+    networks:
+      - guacnet
+
+networks:
+  guacnet:
+
+# Data persists in ./data/postgres

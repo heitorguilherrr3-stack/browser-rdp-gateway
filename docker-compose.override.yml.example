@@ -1,0 +1,24 @@
+# Optional: keep your REAL Postgres password out of the tracked compose file.
+#
+# Usage:
+#   1. Copy this file to  docker-compose.override.yml   (that name is gitignored)
+#   2. Put your real password in it
+#   3. Leave docker-compose.yml with its CHANGE_ME placeholder
+#
+# Docker Compose merges override files automatically - no extra flags needed.
+#
+# Both passwords must match each other. See CONFIG-REFERENCE.md.
+#
+# NOTE: this only matters if you push the repo somewhere. Postgres is not exposed
+# outside the Docker network, so this password is low-stakes either way.
+
+services:
+  postgres:
+    environment:
+      POSTGRES_USER: your_db_user
+      POSTGRES_PASSWORD: your_real_password_here
+
+  guacamole:
+    environment:
+      POSTGRESQL_USER: your_db_user
+      POSTGRESQL_PASSWORD: your_real_password_here

@@ -1,0 +1,33 @@
+# ---------------------------------------------------------------
+# NEVER COMMIT THESE
+# ---------------------------------------------------------------
+
+# The live database. Contains Guacamole users, password hashes, and
+# the stored RDP credentials for every connection. Do not commit.
+data/*
+!data/.gitkeep
+
+# Generated on each machine by SETUP.md Step 2c. Machine-specific and
+# tied to the Guacamole image version - regenerate, don't commit.
+initdb/*.sql
+
+# Local override with real credentials.
+# Keep your real Postgres password here instead of in docker-compose.yml.
+docker-compose.override.yml
+.env
+*.env
+
+# DB backups (contain hashes + stored RDP passwords)
+*.sql.bak
+backup*.sql
+*.dump
+
+# ---------------------------------------------------------------
+# Noise
+# ---------------------------------------------------------------
+Thumbs.db
+desktop.ini
+*~
+*.log
+.vscode/
+.idea/
