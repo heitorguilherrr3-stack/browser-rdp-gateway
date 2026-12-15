@@ -217,10 +217,10 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "[ABRIR MEU PC NO NAVEGADOR]($URL)" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Login do Guacamole: `AstraCore`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Senha: a mesma definida no secret `ASTRA_CORE_PASSWORD` do repositório pcs." >> "$GITHUB_STEP_SUMMARY"
-          echo "- PC Windows: `cloudpc-${{ github.run_id }}`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Duração máxima: 5h50 (limite de execução configurado)." >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '- Login do Guacamole: AstraCore' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '- Senha: a mesma definida no secret ASTRA_CORE_PASSWORD do repositório pcs.' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '- PC Windows: cloudpc-${{ github.run_id }}' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '- Duração máxima: 5h50 (limite de execução configurado).' >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=Cloud PC pronto::$URL"
 
       - name: Manter gateway ativo
