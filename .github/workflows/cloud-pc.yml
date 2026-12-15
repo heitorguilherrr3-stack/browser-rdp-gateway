@@ -114,16 +114,34 @@ jobs:
           hostname: cloud-gateway-${{ github.run_id }}
           version: latest
 
+      - name: Localizar o Windows no tailnet
+        id: peer
+        shell: bash
+        env:
+          EXPECTED_HOST: cloudpc-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 90); do
+            PEER_IP="$(tailscale status --json | python3 -c 'import json,sys,os; d=json.load(sys.stdin); wanted=os.environ["EXPECTED_HOST"]; peers=d.get("Peer",{}).values(); matches=[ip for p in peers if p.get("HostName")==wanted or p.get("DNSName","").split(".")[0]==wanted for ip in p.get("TailscaleIPs",[]) if ip.startswith("100.")]; print(matches[0] if matches else "")')"
+            if [[ -n "$PEER_IP" ]]; then
+              echo "PC_HOST=$PEER_IP" >> "$GITHUB_ENV"
+              echo "Windows encontrado no tailnet."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::O runner Windows não apareceu no tailnet. Verifique TAILSCALE_AUTHKEY e a conexão do job Windows."
+          exit 1
+
       - name: Preparar autenticação e conexão RDP
         shell: bash
         env:
           PC_PASSWORD: ${{ secrets.ASTRA_CORE_PASSWORD }}
           GUAC_USER: AstraCore
-          PC_HOST: cloudpc-${{ github.run_id }}
         run: |
           set -euo pipefail
           if [[ -z "${PC_PASSWORD}" ]]; then
-            echo "::error::Falta o secret ASTRA_CORE_PASSWORD (reutilize o segredo do pcs)."
+            echo "::error::Falta o secret ASTRA_CORE_PASSWORD neste repositório. Secrets não são compartilhados automaticamente entre pcs e browser-rdp-gateway."
             exit 1
           fi
           mkdir -p runtime
