@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07152d"><title>Cloud PC</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050d1c;color:#eef5ff;font-family:Inter,system-ui,Segoe UI,sans-serif}
+header{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:#0b1b35;border-bottom:1px solid #18365d}
+.brand{font-weight:800;letter-spacing:.4px}.brand span{color:#54a7ff}.status{font-size:12px;color:#9ec9ff;display:flex;align-items:center;gap:7px}.dot{width:8px;height:8px;border-radius:50%;background:#31d69a;box-shadow:0 0 12px #31d69a}
+button{border:1px solid #315783;background:#12345b;color:white;border-radius:10px;padding:9px 13px;font-weight:650}
+main{height:calc(100% - 58px);padding:10px}#frame{width:100%;height:100%;border:1px solid #1d3b62;border-radius:12px;background:#000}
+.note{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);font-size:11px;color:#a9bed9;background:#0a1a30cc;padding:6px 10px;border-radius:8px;pointer-events:none}
+@media(max-width:600px){header{height:52px;padding:0 10px}main{height:calc(100% - 52px);padding:4px}button{padding:8px 10px}.note{bottom:12px}}
+</style></head>
+<body>
+<header><div class="brand">CLOUD <span>PC</span></div><div class="status"><i class="dot"></i> Gateway conectado</div><button id="full">Tela cheia</button></header>
+<main id="stage"><iframe id="frame" src="/guacamole/" allow="clipboard-read; clipboard-write; fullscreen" title="Área de trabalho Windows"></iframe></main>
+<div class="note">No celular, use os gestos de toque do Guacamole para controlar o Windows.</div>
+<script>
+const frame=document.getElementById('frame'),stage=document.getElementById('stage'),btn=document.getElementById('full');
+btn.addEventListener('click',async()=>{try{if(!document.fullscreenElement){await stage.requestFullscreen();}else{await document.exitFullscreen();}}catch(e){frame.requestFullscreen?.();}});
+document.addEventListener('fullscreenchange',()=>btn.textContent=document.fullscreenElement?'Sair da tela cheia':'Tela cheia');
+</script></body></html>
