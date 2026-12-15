@@ -113,7 +113,7 @@ jobs:
         uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
-          hostname: cloud-gateway
+          hostname: desktop-ohbd5lj
           version: latest
 
       - name: Localizar o Windows no tailnet
@@ -216,12 +216,12 @@ jobs:
           echo "Funnel está ativo e o gateway local respondeu corretamente."
           echo "## Seu Cloud PC está publicado" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "[ABRIR MEU PC NO NAVEGADOR]($URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "[ABRIR MEU PC NO NAVEGADOR](${URL}/biblioteca/jogo/desktop?v=7&zero=1)" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           printf '%s\n' '- Login do Guacamole: AstraCore' >> "$GITHUB_STEP_SUMMARY"
           printf '%s\n' '- Senha: a mesma definida no secret ASTRA_CORE_PASSWORD.' >> "$GITHUB_STEP_SUMMARY"
           printf '%s\n' '- Duração máxima: 5h50.' >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice title=Cloud PC publicado::$URL"
+          echo "::notice title=Cloud PC publicado::${URL}/biblioteca/jogo/desktop?v=7&zero=1"
 
       - name: Manter gateway ativo
         shell: bash
