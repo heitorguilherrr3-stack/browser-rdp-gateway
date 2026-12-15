@@ -205,7 +205,7 @@ jobs:
           sleep 3
           FUNNEL_STATUS="$(sudo tailscale funnel status 2>&1)"
           echo "$FUNNEL_STATUS"
-          URL="$(printf '%s\\n' "$FUNNEL_STATUS" | grep -Eo 'https://[A-Za-z0-9.-]+\\.ts\\.net' | head -n1 || true)"
+          URL="$(printf '%s\n' "$FUNNEL_STATUS" | grep -Eo 'https://[A-Za-z0-9.-]+\.ts\.net' | head -n1 || true)"
           if [[ -z "$URL" ]]; then
             echo "::error::Funnel não informou um endereço HTTPS. Verifique MagicDNS, HTTPS Certificates e a política Funnel."
             exit 1
@@ -218,9 +218,9 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "[ABRIR MEU PC NO NAVEGADOR]($URL)" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\\n' '- Login do Guacamole: AstraCore' >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\\n' '- Senha: a mesma definida no secret ASTRA_CORE_PASSWORD.' >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\\n' '- Duração máxima: 5h50.' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '- Login do Guacamole: AstraCore' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '- Senha: a mesma definida no secret ASTRA_CORE_PASSWORD.' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '- Duração máxima: 5h50.' >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=Cloud PC publicado::$URL"
 
       - name: Manter gateway ativo
