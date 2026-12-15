@@ -42,17 +42,18 @@ on the machine you're browsing from.
 
 Put `docker-compose.yml` and this file in a folder on your PC, e.g. `C:\guac-rdp\`.
 
-Open `docker-compose.yml` and set the internal database credentials. Each value
-appears **twice** and the two copies must match exactly:
+Copy the environment template and edit the local, untracked `.env` file:
 
-- Password: replace both `CHANGE_ME_db_password` (in `POSTGRES_PASSWORD` and
-  `POSTGRESQL_PASSWORD`) with the same strong password.
-- Username (optional): the default is `guacamole_user`, in `POSTGRES_USER` and
-  `POSTGRESQL_USER`. You can change it to anything, but change both copies.
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
 
-Note: these are the internal Postgres credentials the containers use to talk to each
-other — you never type them in a browser. Your actual website login (`guacadmin`) is
-set later in Step 4.
+Set `POSTGRES_PASSWORD` to a long, random password. Keep `POSTGRES_USER` as
+`guacamole_user` unless you have a reason to change it. Do not commit or share `.env`.
+
+These are internal Postgres credentials used only between containers — you never type
+them into the browser. Your actual Guacamole website login is created in Step 4.
 
 ## Step 2 — Generate the database schema
 
@@ -79,7 +80,7 @@ New-Item -ItemType Directory -Force -Path C:\guac-rdp\initdb | Out-Null
 part avoids a PowerShell quirk where the default `>` writes UTF-16/BOM and corrupts the SQL:
 
 ```powershell
-docker run --rm guacamole/guacamole:1.5.5 /opt/guacamole/bin/initdb.sh --postgresql `
+docker run --rm guacamole/guacamole:1.6.0 /opt/guacamole/bin/initdb.sh --postgresql `
   | Out-File -Encoding ascii C:\guac-rdp\initdb\01-schema.sql
 ```
 
