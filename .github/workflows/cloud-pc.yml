@@ -189,39 +189,63 @@ jobs:
             -v "$PWD/web/index.html:/usr/share/nginx/html/index.html:ro" \
             nginx:alpine
 
-          for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8080/healthz >/dev/null; then break; fi
+          READY=0
+          for i in $(seq 1 90); do
+            if curl -fsS --max-time 4 http://127.0.0.1:8080/healthz | grep -q "ok" \
+              && curl -fsS --max-time 6 http://127.0.0.1:8080/guacamole/ | grep -qiE "guacamole|login"; then
+              READY=1
+              break
+            fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:8080/healthz >/dev/null
-          echo "Gateway HTTP pronto."
-
-      - name: Publicar link HTTPS automático pelo Tailscale Funnel
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Usa hostname estável para reutilizar o mesmo DNS público entre sessões.
-          sudo tailscale funnel --bg --https=443 http://127.0.0.1:8080
-          sleep 3
-          FUNNEL_STATUS="$(sudo tailscale funnel status 2>&1)"
-          echo "$FUNNEL_STATUS"
-          URL="$(printf '%s\n' "$FUNNEL_STATUS" | grep -Eo 'https://[A-Za-z0-9.-]+\.ts\.net' | head -n1 || true)"
-          if [[ -z "$URL" ]]; then
-            echo "::error::Funnel não informou um endereço HTTPS. Verifique MagicDNS, HTTPS Certificates e a política Funnel."
+          if [[ "$READY" != "1" ]]; then
+            echo "::error::Guacamole não ficou pronto. Logs dos containers:"
+            docker logs --tail 100 cloudpc-guacamole || true
+            docker logs --tail 100 cloudpc-web || true
             exit 1
           fi
-          # Valida o serviço local, não faz chamada pública de volta para o próprio Funnel:
-          # runners podem não conseguir fazer hairpin até a borda pública, gerando HTTP 000.
-          curl -fsS --connect-timeout 3 --max-time 5 http://127.0.0.1:8080/healthz | grep -q "ok"
-          echo "Funnel está ativo e o gateway local respondeu corretamente."
-          echo "## Seu Cloud PC está publicado" >> "$GITHUB_STEP_SUMMARY"
+          curl -fsS --max-time 5 "http://127.0.0.1:8080/biblioteca/jogo/desktop?v=7&zero=1" | grep -q "CLOUD"
+          echo "Nginx, Guacamole e rota solicitada estão prontos."
+
+      - name: Publicar e validar HTTPS pelo Tailscale Funnel
+        shell: bash
+        env:
+          EXPECTED_FQDN: desktop-ohbd5lj.tail8564a2.ts.net
+        run: |
+          set -euo pipefail
+          ACTUAL_FQDN="$(tailscale status --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("Self",{}).get("DNSName","").rstrip("."))')"
+          echo "DNS atribuído pelo Tailscale: $ACTUAL_FQDN"
+          if [[ "$ACTUAL_FQDN" != "$EXPECTED_FQDN" ]]; then
+            echo "::error::O Tailscale atribuiu '$ACTUAL_FQDN', mas o endereço solicitado exige '$EXPECTED_FQDN'. Confira se TAILSCALE_AUTHKEY pertence ao tailnet tail8564a2.ts.net e se o hostname desktop-ohbd5lj está livre."
+            exit 1
+          fi
+
+          sudo tailscale funnel --bg --yes --https=443 http://127.0.0.1:8080
+
+          FUNNEL_STATUS=""
+          for attempt in $(seq 1 60); do
+            FUNNEL_STATUS="$(sudo tailscale funnel status 2>&1 || true)"
+            if printf '%s' "$FUNNEL_STATUS" | grep -Fq "https://$EXPECTED_FQDN"; then break; fi
+            sleep 2
+          done
+          echo "$FUNNEL_STATUS"
+          if ! printf '%s' "$FUNNEL_STATUS" | grep -Fq "https://$EXPECTED_FQDN"; then
+            echo "::error::O Funnel não confirmou o endereço HTTPS esperado. Verifique MagicDNS, HTTPS Certificates e a política Funnel no Tailscale."
+            exit 1
+          fi
+
+          curl -fsS --connect-timeout 3 --max-time 8 "http://127.0.0.1:8080/biblioteca/jogo/desktop?v=7&zero=1" | grep -q "CLOUD"
+          curl -fsS --connect-timeout 3 --max-time 8 http://127.0.0.1:8080/guacamole/ | grep -qiE "guacamole|login"
+
+          URL="https://$EXPECTED_FQDN/biblioteca/jogo/desktop?v=7&zero=1"
+          echo "## Cloud PC publicado" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "[ABRIR MEU PC NO NAVEGADOR](${URL}/biblioteca/jogo/desktop?v=7&zero=1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "[ABRIR MEU PC]($URL)" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\n' '- Login do Guacamole: AstraCore' >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\n' '- Senha: a mesma definida no secret ASTRA_CORE_PASSWORD.' >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\n' '- Duração máxima: 5h50.' >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice title=Cloud PC publicado::${URL}/biblioteca/jogo/desktop?v=7&zero=1"
+          echo "- Usuário: AstraCore" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Senha: a definida no secret ASTRA_CORE_PASSWORD." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Sessão máxima: 5h50." >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Cloud PC publicado::$URL"
 
       - name: Manter gateway ativo
         shell: bash
@@ -236,6 +260,6 @@ jobs:
         if: always()
         shell: bash
         run: |
-          sudo tailscale funnel --bg off || true
+          sudo tailscale funnel --https=443 off || true
           docker rm -f cloudpc-web cloudpc-guacamole cloudpc-guacd || true
           docker network rm cloudpc-net || true
