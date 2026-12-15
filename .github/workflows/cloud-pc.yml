@@ -1,0 +1,221 @@
+name: Cloud PC no navegador (Windows + Guacamole + Tailscale)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-cloud-pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Preparar PC Windows temporário
+    runs-on: windows-latest
+    timeout-minutes: 350
+    steps:
+      - name: Validar segredo da senha do PC
+        shell: pwsh
+        env:
+          PC_PASSWORD: ${{ secrets.ASTRA_CORE_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:PC_PASSWORD)) {
+            throw "Falta o secret ASTRA_CORE_PASSWORD. Reutilize o mesmo segredo já configurado no repositório pcs."
+          }
+          if ($env:PC_PASSWORD.Length -lt 12) { throw "ASTRA_CORE_PASSWORD precisa ter pelo menos 12 caracteres." }
+
+      - name: Conectar Windows ao Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          hostname: cloudpc-${{ github.run_id }}
+          version: latest
+
+      - name: Configurar RDP e usuário AstraCore
+        shell: pwsh
+        env:
+          PC_PASSWORD: ${{ secrets.ASTRA_CORE_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $name = "AstraCore"
+          $secure = ConvertTo-SecureString $env:PC_PASSWORD -AsPlainText -Force
+          if (Get-LocalUser -Name $name -ErrorAction SilentlyContinue) {
+            Set-LocalUser -Name $name -Password $secure
+            Enable-LocalUser -Name $name
+          } else {
+            New-LocalUser -Name $name -Password $secure -FullName "Astra Core" -Description "Temporary browser cloud PC" -PasswordNeverExpires
+          }
+          Add-LocalGroupMember -Group "Remote Desktop Users" -Member $name -ErrorAction SilentlyContinue
+
+          Set-ItemProperty -Path 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' -Name fDenyTSConnections -Value 0
+          Set-ItemProperty -Path 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp' -Name UserAuthentication -Value 1
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop" -ErrorAction SilentlyContinue
+          Get-NetFirewallRule -DisplayGroup "Remote Desktop" -ErrorAction SilentlyContinue |
+            Set-NetFirewallRule -RemoteAddress "100.64.0.0/10" -Enabled True -ErrorAction SilentlyContinue
+          New-NetFirewallRule -DisplayName "Cloud PC RDP - Tailscale only" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 3389 -RemoteAddress "100.64.0.0/10" -Profile Any -ErrorAction SilentlyContinue
+          Restart-Service TermService -Force
+          Start-Sleep -Seconds 8
+
+          $chromeCandidates = @(
+            "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+            "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe"
+          )
+          $chrome = $chromeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $chrome -and (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+            winget install --id Google.Chrome --exact --silent --accept-package-agreements --accept-source-agreements
+          }
+          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          if (-not (Test-Path $edge)) { $edge = "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe" }
+          $desktop = [Environment]::GetFolderPath("CommonDesktopDirectory")
+          $shell = New-Object -ComObject WScript.Shell
+          foreach ($app in @(
+            @{Name="Microsoft Edge"; Path=$edge},
+            @{Name="Gerenciador de Tarefas"; Path="$env:WINDIR\System32\Taskmgr.exe"}
+          )) {
+            if (Test-Path $app.Path) {
+              $shortcut = $shell.CreateShortcut((Join-Path $desktop ($app.Name + ".lnk")))
+              $shortcut.TargetPath = $app.Path
+              $shortcut.Save()
+            }
+          }
+          Write-Host "RDP configurado. Host Tailscale: cloudpc-${{ github.run_id }}"
+
+      - name: Verificar disponibilidade do RDP
+        shell: pwsh
+        run: |
+          $deadline = (Get-Date).AddMinutes(3)
+          do {
+            $listener = Get-NetTCPConnection -LocalPort 3389 -State Listen -ErrorAction SilentlyContinue
+            if ($listener) { Write-Host "RDP está escutando na porta 3389."; exit 0 }
+            Start-Sleep -Seconds 5
+          } while ((Get-Date) -lt $deadline)
+          throw "O serviço RDP não abriu a porta 3389."
+
+      - name: Manter Windows ativo durante a sessão
+        shell: pwsh
+        run: |
+          Write-Host "PC Windows pronto. Ele será encerrado quando esta execução terminar."
+          while ($true) { Start-Sleep -Seconds 240; Write-Host "Windows runner ativo: $(Get-Date -Format o)" }
+
+  gateway:
+    name: Publicar desktop HTML5 com Tailscale Funnel
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Conectar gateway ao Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          hostname: cloud-gateway-${{ github.run_id }}
+          version: latest
+
+      - name: Preparar autenticação e conexão RDP
+        shell: bash
+        env:
+          PC_PASSWORD: ${{ secrets.ASTRA_CORE_PASSWORD }}
+          GUAC_USER: AstraCore
+          PC_HOST: cloudpc-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${PC_PASSWORD}" ]]; then
+            echo "::error::Falta o secret ASTRA_CORE_PASSWORD (reutilize o segredo do pcs)."
+            exit 1
+          fi
+          mkdir -p runtime
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          root = ET.Element("user-mapping")
+          auth = ET.SubElement(root, "authorize", {
+              "username": os.environ["GUAC_USER"],
+              "password": os.environ["PC_PASSWORD"]
+          })
+          conn = ET.SubElement(auth, "connection", {"name": "Meu PC Windows"})
+          ET.SubElement(conn, "protocol").text = "rdp"
+          params = {
+              "hostname": os.environ["PC_HOST"], "port": "3389",
+              "username": "AstraCore", "password": os.environ["PC_PASSWORD"],
+              "security": "any", "ignore-cert": "true",
+              "enable-wallpaper": "false", "enable-theming": "false",
+              "enable-font-smoothing": "false", "enable-full-window-drag": "false",
+              "enable-desktop-composition": "false", "color-depth": "16",
+              "resize-method": "display-update"
+          }
+          for key, value in params.items():
+              ET.SubElement(conn, "param", {"name": key}).text = value
+          ET.indent(root, space="  ")
+          ET.ElementTree(root).write("runtime/user-mapping.xml", encoding="utf-8", xml_declaration=True)
+          PY
+          chmod 600 runtime/user-mapping.xml
+
+      - name: Iniciar Guacamole e interface web
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker network create cloudpc-net
+          docker run -d --name cloudpc-guacd --restart unless-stopped --network cloudpc-net guacamole/guacd:1.6.0
+          docker run -d --name cloudpc-guacamole --restart unless-stopped --network cloudpc-net \
+            -v "$PWD/runtime/user-mapping.xml:/etc/guacamole/user-mapping.xml:ro" \
+            -e GUACD_HOSTNAME=cloudpc-guacd \
+            -e GUACD_PORT=4822 \
+            guacamole/guacamole:1.6.0
+          docker run -d --name cloudpc-web --restart unless-stopped --network cloudpc-net \
+            -p 8080:80 \
+            -v "$PWD/web/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "$PWD/web/index.html:/usr/share/nginx/html/index.html:ro" \
+            nginx:alpine
+
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/healthz >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/healthz >/dev/null
+          echo "Gateway HTTP pronto."
+
+      - name: Publicar link HTTPS automático pelo Tailscale Funnel
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo tailscale funnel --bg 8080
+          sleep 8
+          FUNNEL_STATUS="$(sudo tailscale funnel status 2>&1 || true)"
+          echo "$FUNNEL_STATUS"
+          URL="$(printf '%s\n' "$FUNNEL_STATUS" | grep -Eo 'https://[A-Za-z0-9.-]+\.ts\.net' | head -n1 || true)"
+          if [[ -z "$URL" ]]; then
+            SELF="$(tailscale status --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("Self",{}).get("DNSName","").rstrip("."))')"
+            if [[ -n "$SELF" ]]; then URL="https://$SELF"; fi
+          fi
+          if [[ -z "$URL" ]]; then
+            echo "::error::Funnel não publicou URL. Verifique se HTTPS certificates e Funnel estão habilitados na política do tailnet."
+            exit 1
+          fi
+          echo "## Seu Cloud PC está publicado" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "[ABRIR MEU PC NO NAVEGADOR]($URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Login do Guacamole: `AstraCore`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Senha: a mesma definida no secret `ASTRA_CORE_PASSWORD` do repositório pcs." >> "$GITHUB_STEP_SUMMARY"
+          echo "- PC Windows: `cloudpc-${{ github.run_id }}`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Duração máxima: 5h50 (limite de execução configurado)." >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Cloud PC pronto::$URL"
+
+      - name: Manter gateway ativo
+        shell: bash
+        run: |
+          echo "Gateway ativo. Cancele o workflow para encerrar a sessão."
+          while true; do
+            date -u
+            sleep 240
+          done
+
+      - name: Limpeza
+        if: always()
+        shell: bash
+        run: |
+          sudo tailscale funnel --bg off || true
+          docker rm -f cloudpc-web cloudpc-guacamole cloudpc-guacd || true
+          docker network rm cloudpc-net || true
