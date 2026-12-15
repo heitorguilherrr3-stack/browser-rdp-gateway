@@ -7,8 +7,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: browser-cloud-pc-${{ github.ref }}
-  cancel-in-progress: true
+  # Cada execução manual recebe seu próprio grupo; uma nova tentativa não cancela a sessão atual.
+  group: browser-cloud-pc-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   windows:
