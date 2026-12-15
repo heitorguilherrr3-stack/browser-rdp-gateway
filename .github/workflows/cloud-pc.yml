@@ -113,7 +113,7 @@ jobs:
         uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
-          hostname: desktop-ohbd5lj
+          hostname: cloud-gateway-49627296687
           version: latest
 
       - name: Localizar o Windows no tailnet
@@ -210,7 +210,7 @@ jobs:
       - name: Publicar e validar HTTPS pelo Tailscale Funnel
         shell: bash
         env:
-          EXPECTED_FQDN: desktop-ohbd5lj.tail8564a2.ts.net
+          EXPECTED_FQDN: cloud-gateway-49627296687.taile7ce5e.ts.net
         run: |
           set -euo pipefail
           ACTUAL_FQDN="$(tailscale status --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("Self",{}).get("DNSName","").rstrip("."))')"
