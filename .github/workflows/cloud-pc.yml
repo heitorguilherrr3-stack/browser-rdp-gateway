@@ -27,7 +27,7 @@ jobs:
           if ($env:PC_PASSWORD.Length -lt 12) { throw "ASTRA_CORE_PASSWORD precisa ter pelo menos 12 caracteres." }
 
       - name: Conectar Windows ao Tailscale
-        uses: tailscale/github-action@v3
+        uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
           hostname: cloudpc-${{ github.run_id }}
@@ -108,7 +108,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Conectar gateway ao Tailscale
-        uses: tailscale/github-action@v3
+        uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
           hostname: cloud-gateway-${{ github.run_id }}
