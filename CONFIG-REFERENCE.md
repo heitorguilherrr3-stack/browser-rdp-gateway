@@ -8,9 +8,8 @@ Where everything lives, and which password is which.
 
 ### 1. Postgres — internal only
 
-- **Lives in:** `docker-compose.yml`, as `POSTGRES_USER` / `POSTGRES_PASSWORD` and
-  `POSTGRESQL_USER` / `POSTGRESQL_PASSWORD`
-- **Each value appears twice and both copies must match**, or Guacamole can't reach the DB.
+- **Lives in:** your local, untracked `.env` file as `POSTGRES_USER` and `POSTGRES_PASSWORD`.
+- Compose passes the same values to Postgres and Guacamole automatically.
 - **Used for:** the Guacamole container authenticating to the Postgres container. Nothing else.
 - **You never type this anywhere.** It is not a website login.
 - **Exposure:** none. Postgres has no `ports:` entry, so it's only reachable on Docker's
@@ -42,10 +41,10 @@ Where everything lives, and which password is which.
 
 | Setting | Where |
 |---|---|
-| Postgres user/password | `docker-compose.yml` (2 places each) |
+| Postgres user/password | local, untracked `.env` file (copy `.env.example`) |
 | Guacamole web port (`8080`) | `docker-compose.yml` > `guacamole` > `ports` |
 | TOTP 2FA on/off | `docker-compose.yml` > `TOTP_ENABLED` |
-| Image versions (pinned `1.5.5`) | `docker-compose.yml` > `image:` lines |
+| Image versions (pinned `1.6.0`) | `docker-compose.yml` > `image:` lines |
 | DB data on disk | `.\data\postgres` |
 | DB schema, loaded on first init | `.\initdb\01-schema.sql` |
 | Guacamole users & permissions | Web UI > Settings > Users |
