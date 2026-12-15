@@ -113,7 +113,7 @@ jobs:
         uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
-          hostname: cloud-gateway-49627296687
+          hostname: cloud-gateway-${{ github.run_id }}
           version: latest
 
       - name: Localizar o Windows no tailnet
@@ -209,39 +209,34 @@ jobs:
 
       - name: Publicar e validar HTTPS pelo Tailscale Funnel
         shell: bash
-        env:
-          EXPECTED_FQDN: cloud-gateway-49627296687.taile7ce5e.ts.net
         run: |
           set -euo pipefail
           ACTUAL_FQDN="$(tailscale status --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("Self",{}).get("DNSName","").rstrip("."))')"
-          echo "DNS atribuído pelo Tailscale: $ACTUAL_FQDN"
-          if [[ "$ACTUAL_FQDN" != "$EXPECTED_FQDN" ]]; then
-            echo "::error::O Tailscale atribuiu '$ACTUAL_FQDN', mas o endereço solicitado exige '$EXPECTED_FQDN'. Confira se TAILSCALE_AUTHKEY pertence ao tailnet tail8564a2.ts.net e se o hostname desktop-ohbd5lj está livre."
+          if [[ -z "$ACTUAL_FQDN" || "$ACTUAL_FQDN" != *.ts.net ]]; then
+            echo "::error::O Tailscale não forneceu um DNS MagicDNS válido para este gateway."
             exit 1
           fi
-
+          echo "DNS atribuído pelo Tailscale: $ACTUAL_FQDN"
           sudo tailscale funnel --bg --yes --https=443 http://127.0.0.1:8080
-
           FUNNEL_STATUS=""
           for attempt in $(seq 1 60); do
             FUNNEL_STATUS="$(sudo tailscale funnel status 2>&1 || true)"
-            if printf '%s' "$FUNNEL_STATUS" | grep -Fq "https://$EXPECTED_FQDN"; then break; fi
+            if printf '%s' "$FUNNEL_STATUS" | grep -Fq "https://$ACTUAL_FQDN"; then break; fi
             sleep 2
           done
           echo "$FUNNEL_STATUS"
-          if ! printf '%s' "$FUNNEL_STATUS" | grep -Fq "https://$EXPECTED_FQDN"; then
-            echo "::error::O Funnel não confirmou o endereço HTTPS esperado. Verifique MagicDNS, HTTPS Certificates e a política Funnel no Tailscale."
+          if ! printf '%s' "$FUNNEL_STATUS" | grep -Fq "https://$ACTUAL_FQDN"; then
+            echo "::error::O Tailscale Funnel não confirmou https://$ACTUAL_FQDN. Verifique HTTPS Certificates e a política Funnel."
             exit 1
           fi
-
           curl -fsS --connect-timeout 3 --max-time 8 "http://127.0.0.1:8080/biblioteca/jogo/desktop?v=7&zero=1" | grep -q "CLOUD"
           curl -fsS --connect-timeout 3 --max-time 8 http://127.0.0.1:8080/guacamole/ | grep -qiE "guacamole|login"
-
-          URL="https://$EXPECTED_FQDN/biblioteca/jogo/desktop?v=7&zero=1"
+          URL="https://$ACTUAL_FQDN/biblioteca/jogo/desktop?v=7&zero=1"
           echo "## Cloud PC publicado" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "[ABRIR MEU PC]($URL)" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- DNS deste gateway: $ACTUAL_FQDN" >> "$GITHUB_STEP_SUMMARY"
           echo "- Usuário: AstraCore" >> "$GITHUB_STEP_SUMMARY"
           echo "- Senha: a definida no secret ASTRA_CORE_PASSWORD." >> "$GITHUB_STEP_SUMMARY"
           echo "- Sessão máxima: 5h50." >> "$GITHUB_STEP_SUMMARY"
